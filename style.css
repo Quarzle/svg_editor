@@ -116,7 +116,16 @@ button:disabled {
 	place-items: center;
 	overflow: auto;
 	padding: 2rem;
+	background-color: var(--colour_1);
+}
+
+#canvas {
+	cursor: default;
+	display: block;
+	width: min(100%, 800px);
+	height: auto;
 	background-color: var(--colour_8);
+
 	background-image:
 		linear-gradient(45deg, #2a2d37 25%, transparent 25%),
 		linear-gradient(-45deg, #2a2d37 25%, transparent 25%),
@@ -126,18 +135,11 @@ button:disabled {
 	background-position:
 		0 0, 0 12px,
 		12px -12px, -12px 0;
-}
 
-#canvas {
-	cursor: default;
-	display: block;
-	width: min(100%, 800px);
-	height: auto;
-	background: var(--colour_white);
 	box-shadow: 0 8px 30px rgb(0 0 0 / 35%);
 }
 
-#canvas:active {
+#canvas:active.panning {
 	cursor: grabbing;
 }
 

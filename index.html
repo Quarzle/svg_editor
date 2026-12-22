@@ -5,6 +5,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>SVG editor</title>
 	<link rel="stylesheet" href="style.css">
+	<script src="resizable_handles.js" defer></script>
 	<script src="main.js" defer></script>
 </head>
 <body>
@@ -29,7 +30,7 @@
 		<div class="resize_handle" aria-hidden="true"></div>
 
 		<section class="canvas_area" aria-label="Drawing canvas">
-			<div class="canvas_holder">
+			<!-- <div class="canvas_holder"> -->
 				<svg
 					id="canvas"
 					xmlns="http://www.w3.org/2000/svg"
@@ -37,9 +38,10 @@
 					role="img"
 					aria-label="SVG drawing"
 				>
+				<rect x="100" y="100" width="200" height="150" fill="royalblue" />
 				<!-- Other shapes to be added here in js -->
 				</svg>
-			</div>
+			<!-- </div> -->
 		</section>
 
 		<div class="resize_handle" aria-hidden="true"></div>
