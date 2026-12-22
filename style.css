@@ -147,6 +147,11 @@ button:disabled {
 	filter: drop-shadow(0 0 3px var(--colour_4));
 }
 
+#canvas .selection_box {
+	pointer-events: none;
+	z-index: 100;
+}
+
 .properties_panel {
 	display: flex;
 	flex-direction: column;

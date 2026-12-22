@@ -128,9 +128,11 @@ svg.addEventListener("pointercancel", endPan);
 
 
 let activeTool = "rect";
-let selectedElement = null;
+let selectedElements = new Set();
 let drawingElement = null;
 let drawStart = null;
+let drawingPointerId = null;
+let selectionDrag = null;
 
 const toolButtons = document.querySelectorAll("[data-tool]");
 const fillInput = document.getElementById("fillInput");
@@ -138,19 +140,81 @@ const strokeInput = document.getElementById("strokeInput");
 const strokeWidthInput = document.getElementById("strokeWidthInput");
 const deleteButton = document.getElementById("deleteButton");
 
+const up1Button = document.getElementById("up1Button");
+const down1Button = document.getElementById("down1Button");
+const toTopButton = document.getElementById("toTopButton");
+const toBottomButton = document.getElementById("toBottomButton");
 
-function setSelected(element) {
-	selectedElement?.removeAttribute("data-selected");
-	selectedElement = element;
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SHAPE_SELECTOR = "rect, circle, line, ellipse, polygon, path, text";
 
-	if (selectedElement) {
-		selectedElement.setAttribute("data-selected", "true");
-		fillInput.value = selectedElement.getAttribute("fill") || "#000000";
-		strokeInput.value = selectedElement.getAttribute("stroke") || "#000000";
-		strokeWidthInput.value = selectedElement.getAttribute("stroke-width") || "2";
+const selectionBox = document.createElementNS(SVG_NS, "rect");
+selectionBox.classList.add("selection_box");
+selectionBox.setAttribute("fill", "rgba(50, 120, 255, 0.1)");
+selectionBox.setAttribute("stroke", "#3278ff");
+selectionBox.setAttribute("stroke-dasharray", "4 3");
+selectionBox.setAttribute("pointer-events", "none");
+selectionBox.style.display = "none";
+svg.appendChild(selectionBox);
+
+function updateSelection(elements) {
+	selectedElements.forEach((element) => {
+		element.removeAttribute("data-selected");
+	});
+
+	selectedElements = new Set(
+		elements.filter((element) => element && svg.contains(element))
+	);
+
+	selectedElements.forEach((element) => {
+		element.setAttribute("data-selected", "true");
+	});
+
+	const primary = [...selectedElements].at(-1);
+	if (primary) {
+		fillInput.value = primary.getAttribute("fill") || "#000000";
+		strokeInput.value = primary.getAttribute("stroke") || "#000000";
+		strokeWidthInput.value =
+			primary.getAttribute("stroke-width") || "2";
 	}
 
-	deleteButton.disabled = !selectedElement;
+	deleteButton.disabled = selectedElements.size === 0;
+	updateLayerButtons();
+}
+
+function getShapeFromTarget(target) {
+	const shape = target.closest?.(SHAPE_SELECTOR);
+	return shape && svg.contains(shape) ? shape : null;
+}
+
+function setSelected(element) {
+	updateSelection(element ? [element] : []);
+}
+
+function getRectGeometry(rect) {
+	const x1 = Number(rect.getAttribute("x")) || 0;
+	const y1 = Number(rect.getAttribute("y")) || 0;
+	const x2 = x1 + (Number(rect.getAttribute("width")) || 0);
+	const y2 = y1 + (Number(rect.getAttribute("height")) || 0);
+	return { left: Math.min(x1, x2), top: Math.min(y1, y2),
+		right: Math.max(x1, x2), bottom: Math.max(y1, y2) };
+}
+
+function hasNonzeroSize(element) {
+	switch (element.tagName.toLowerCase()) {
+		case "rect":
+			return Number(element.getAttribute("width")) > 0 &&
+				Number(element.getAttribute("height")) > 0;
+		case "circle":
+			return Number(element.getAttribute("r")) > 0;
+		case "line":
+			return Number(element.getAttribute("x1")) !==
+				Number(element.getAttribute("x2")) ||
+				Number(element.getAttribute("y1")) !==
+				Number(element.getAttribute("y2"));
+		default:
+			return element.getBBox().width > 0 || element.getBBox().height > 0;
+	}
 }
 
 toolButtons.forEach((button) => {
@@ -165,122 +229,307 @@ toolButtons.forEach((button) => {
 
 
 svg.addEventListener("pointerdown", (event) => {
-	if (event.button == 0) { //left mouse button
-		if (!["rect", "circle", "line"].includes(activeTool)) return;
-
+	if (event.button === 2) {
 		event.preventDefault();
+
+		const shapeAtStart = getShapeFromTarget(event.target);
 		svg.setPointerCapture(event.pointerId);
 
-		drawStart = screenToSvg(event.clientX, event.clientY);
-
-		const style = {
-			fill: activeTool === "line" ? "none" : fillInput.value,
-			stroke: strokeInput.value,
-			"stroke-width": strokeWidthInput.value
+		const point = screenToSvg(event.clientX, event.clientY);
+		selectionDrag = {
+			pointerId: event.pointerId,
+			start: point,
+			shapeAtStart,
+			moved: false
 		};
-
-		switch (activeTool) {
-			case "rect": {
-				drawingElement = document.createElementNS(
-					"http://www.w3.org/2000/svg",
-					"rect"
-				);
-				drawingElement.setAttribute("x", drawStart.x);
-				drawingElement.setAttribute("y", drawStart.y);
-				drawingElement.setAttribute("width", "0");
-				drawingElement.setAttribute("height", "0");
-				break;
-			}
-			case "circle": {
-				drawingElement = document.createElementNS(
-					"http://www.w3.org/2000/svg",
-					"circle"
-				);
-				drawingElement.setAttribute("cx", drawStart.x);
-				drawingElement.setAttribute("cy", drawStart.y);
-				drawingElement.setAttribute("r", "0");
-				break;
-			}
-			case "line": {
-				drawingElement = document.createElementNS(
-					"http://www.w3.org/2000/svg",
-					"line"
-				);
-				drawingElement.setAttribute("x1", drawStart.x);
-				drawingElement.setAttribute("y1", drawStart.y);
-				drawingElement.setAttribute("x2", drawStart.x);
-				drawingElement.setAttribute("y2", drawStart.y);
-				break;
-			}
-		}
-
-		for (const [name, value] of Object.entries(style)) {
-			drawingElement.setAttribute(name, value);
-		}
-
-		svg.appendChild(drawingElement);
-		setSelected(drawingElement);
-
-	} else if (event.button = 2) { // right mouse button
-		event.preventDefault();
-		const shape = event.target.closest(
-			"rect, circle, line, ellipse, polygon, path, text"	
-		);
-
-		setSelected(shape && svg.contains(shape) ? shape : null);
+		selectionBox.setAttribute("x", point.x);
+		selectionBox.setAttribute("y", point.y);
+		selectionBox.setAttribute("width", "0");
+		selectionBox.setAttribute("height", "0");
+		selectionBox.style.display = "none";
 		return;
 	}
+
+	if (event.button !== 0 ||
+		!["rect", "circle", "line"].includes(activeTool)) return;
+
+	event.preventDefault();
+	svg.setPointerCapture(event.pointerId);
+	drawingPointerId = event.pointerId;
+	drawStart = screenToSvg(event.clientX, event.clientY);
+
+	const style = {
+		fill: activeTool === "line" ? "none" : fillInput.value,
+		stroke: strokeInput.value,
+		"stroke-width": strokeWidthInput.value
+	};
+
+	switch (activeTool) {
+		case "rect":
+			drawingElement = document.createElementNS(SVG_NS, "rect");
+			drawingElement.setAttribute("x", drawStart.x);
+			drawingElement.setAttribute("y", drawStart.y);
+			drawingElement.setAttribute("width", "0");
+			drawingElement.setAttribute("height", "0");
+			break;
+		case "circle":
+			drawingElement = document.createElementNS(SVG_NS, "circle");
+			drawingElement.setAttribute("cx", drawStart.x);
+			drawingElement.setAttribute("cy", drawStart.y);
+			drawingElement.setAttribute("r", "0");
+			break;
+		case "line":
+			drawingElement = document.createElementNS(SVG_NS, "line");
+			drawingElement.setAttribute("x1", drawStart.x);
+			drawingElement.setAttribute("y1", drawStart.y);
+			drawingElement.setAttribute("x2", drawStart.x);
+			drawingElement.setAttribute("y2", drawStart.y);
+			break;
+	}
+
+	for (const [name, value] of Object.entries(style)) {
+		drawingElement.setAttribute(name, value);
+	}
+
+	svg.appendChild(drawingElement);
+	// Do not select/mark the shape until pointerup so that css doesn't highlight it
 });
 
+
 svg.addEventListener("pointermove", (event) => {
-	if (!drawingElement || !drawStart) return;
+	if (selectionDrag?.pointerId === event.pointerId) {
+		const point = screenToSvg(event.clientX, event.clientY);
+		const { start } = selectionDrag;
+		const dx = point.x - start.x;
+		const dy = point.y - start.y;
+
+		if (Math.hypot(dx, dy) > 2) {
+			selectionDrag.moved = true;
+			selectionBox.style.display = "";
+			selectionBox.setAttribute("x", Math.min(start.x, point.x));
+			selectionBox.setAttribute("y", Math.min(start.y, point.y));
+			selectionBox.setAttribute("width", Math.abs(dx));
+			selectionBox.setAttribute("height", Math.abs(dy));
+		}
+		return;
+	}
+
+	if (!drawingElement || event.pointerId !== drawingPointerId) return;
 
 	const point = screenToSvg(event.clientX, event.clientY);
 
 	switch (activeTool) {
-		case "rect": {
+		case "rect":
 			drawingElement.setAttribute("x", Math.min(drawStart.x, point.x));
 			drawingElement.setAttribute("y", Math.min(drawStart.y, point.y));
 			drawingElement.setAttribute("width", Math.abs(point.x - drawStart.x));
 			drawingElement.setAttribute("height", Math.abs(point.y - drawStart.y));
 			break;
-		}
-		case "circle": {
-			const radius = Math.hypot(point.x - drawStart.x, point.y - drawStart.y);
-			drawingElement.setAttribute("r", radius);
+		case "circle":
+			drawingElement.setAttribute(
+				"r",
+				Math.hypot(point.x - drawStart.x, point.y - drawStart.y)
+			);
 			break;
-		}
-		case "line": {
+		case "line":
 			drawingElement.setAttribute("x2", point.x);
 			drawingElement.setAttribute("y2", point.y);
 			break;
-		}
 	}
 });
 
-function finishDrawing() {
-	drawingElement = null;
-	drawStart = null;
+
+function finishRightDrag(event) {
+	if (!selectionDrag || event.pointerId !== selectionDrag.pointerId) return;
+
+	const drag = selectionDrag;
+	selectionDrag = null;
+	selectionBox.style.display = "none";
+
+	if (!drag.moved) {
+		setSelected(drag.shapeAtStart);
+		return;
+	}
+
+	const area = getRectGeometry(selectionBox);
+	const hits = [...svg.querySelectorAll(SHAPE_SELECTOR)].filter((shape) => {
+		if (shape === selectionBox) return false;
+		const box = shape.getBBox();
+		return box.x <= area.right && box.x + box.width >= area.left &&
+			box.y <= area.bottom && box.y + box.height >= area.top;
+	});
+
+	updateSelection(hits);
 }
 
-svg.addEventListener("pointerup", finishDrawing);
-svg.addEventListener("pointercancel", finishDrawing);
 
-fillInput.addEventListener("input", () => {
-	if (selectedElement && selectedElement.tagName !== "line") {
-		selectedElement.selectedElement("fill", fillInput.value);
+function finishDrawing(event) {
+	if (!drawingElement || event.pointerId !== drawingPointerId) return;
+
+	const finishedElement = drawingElement;
+	drawingElement = null;
+	drawStart = null;
+	drawingPointerId = null;
+
+	if (!hasNonzeroSize(finishedElement)) {
+		finishedElement.remove();
+		return;
+	}
+
+	setSelected(finishedElement);
+}
+
+
+svg.addEventListener("pointerup", (event) => {
+	finishRightDrag(event);
+	finishDrawing(event);
+});
+
+
+svg.addEventListener("pointercancel", (event) => {
+	if (selectionDrag?.pointerId === event.pointerId) {
+		selectionDrag = null;
+		selectionBox.style.display = "none";
+	}
+	if (drawingElement && event.pointerId === drawingPointerId) {
+		drawingElement.remove();
+		drawingElement = null;
+		drawStart = null;
+		drawingPointerId = null;
 	}
 });
 
-strokeInput.addEventListener("input", () => {
-	selectedElement?.setAttribute("stroke", strokeInput.value);
+
+fillInput.addEventListener("input", () => {
+	selectedElements.forEach((element) => {
+		if (element.tagName.toLowerCase() !== "line") {
+			element.setAttribute("fill", fillInput.value);
+		}
+	});
 });
 
+
 strokeInput.addEventListener("input", () => {
-	selectedElement?.setAttribute("stroke-width", strokeWidthInput.value);
+	selectedElements.forEach((element) => {
+		element.setAttribute("stroke", strokeInput.value);
+	});
 });
+
+
+strokeWidthInput.addEventListener("input", () => {
+	selectedElements.forEach((element) => {
+		element.setAttribute("stroke-width", strokeWidthInput.value);
+	});
+});
+
 
 deleteButton.addEventListener("click", () => {
-	selectedElement?.remove();
-	setSelected(null);
+	selectedElements.forEach((element) => element.remove());
+	updateSelection([]);
 });
+
+document.addEventListener("keydown", (event) => {
+	if (event.key === "Backspace" || event.key === "Delete") {
+		selectedElements.forEach((element) => element.remove());
+		updateSelection([]);
+	}
+});
+
+
+// Layers
+function getLayers() {
+	return [...svg.children].filter((element) =>
+		element.matches(SHAPE_SELECTOR) && element !== selectionBox
+	);
+}
+
+function updateLayerButtons() {
+	const layers = getLayers();
+	const selected = new Set(
+		[...selectedElements].filter((element) => layers.includes(element))
+	);
+
+	if (!selected.size) {
+		up1Button.disabled = true;
+		down1Button.disabled = true;
+		toBottomButton.disabled = true;
+		toBottomButton.disabled = true;
+		return;
+	}
+
+	const indices = layers
+			.map((layer, index) => selected.has(layer) ? index : -1)
+			.filter((index) => index !== -1);
+	
+	up1Button.disabled = indices[indices.length - 1] === layers.length - 1;
+	down1Button.disabled = indices[0] === 0;
+	toTopButton.disabled = up1Button.disabled;
+	toBottomButton.disabled = down1Button.disabled;
+}
+
+function moveSelectionUpOne() {
+	const layers = getLayers();
+	const selected = new Set(
+		[...selectedElements].filter((element) => layers.includes(element))
+	);
+
+	// Iterate back-to-front so each selected layer advances one unselected
+	// layer without changing the selected layers' relative order.
+	for (let i = layers.length - 2; i >= 0; i--) {
+		if (selected.has(layers[i]) && !selected.has(layers[i + 1])) {
+			layers[i + 1].after(layers[i]);
+		}
+	}
+
+	updateLayerButtons();
+}
+
+function moveSelectionDownOne() {
+	const layers = getLayers();
+	const selected = new Set(
+		[...selectedElements].filter((element) => layers.includes(element))
+	);
+
+	// Iterate front-to-back for the corresponding downward move.
+	for (let i = 1; i < layers.length; i++) {
+		if (selected.has(layers[i]) && !selected.has(layers[i - 1])) {
+			layers[i - 1].before(layers[i]);
+		}
+	}
+
+	updateLayerButtons();
+}
+
+function moveSelectionToTop() {
+	const layers = getLayers();
+	const selected = new Set(
+		[...selectedElements].filter((element) => layers.includes(element))
+	);
+
+	layers
+		.filter((layer) => selected.has(layer))
+		.forEach((layer) => svg.appendChild(layer));
+
+	updateLayerButtons();
+}
+
+function moveSelectionToBottom() {
+	const layers = getLayers();
+	const selected = new Set(
+		[...selectedElements].filter((element) => layers.includes(element))
+	);
+	const firstLayer = layers[0];
+
+	if (!firstLayer) return;
+
+	layers
+		.filter((layer) => selected.has(layer))
+		.forEach((layer) => svg.insertBefore(layer, firstLayer));
+
+	updateLayerButtons();
+}
+
+up1Button.addEventListener("click", moveSelectionUpOne);
+down1Button.addEventListener("click", moveSelectionDownOne);
+toTopButton.addEventListener("click", moveSelectionToTop);
+toBottomButton.addEventListener("click", moveSelectionToBottom);
