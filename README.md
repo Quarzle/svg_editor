@@ -5,21 +5,22 @@
 
 <h2>Controls:</h2>
 <p>
-Draw selected shape: click and drag
-Pan: middle mouse and drag
-zoom: scroll wheel
-alternative pan: scroll wheel + ctrl for vertical, shift for horizontal
-select: right click
-multi-select: right click + drag
-move: while selected and hovering, right click + drag
+Draw selected shape: click and drag <br>
+Pan: middle mouse and drag <br>
+Zoom: scroll wheel <br>
+Alternative pan: scroll wheel + ctrl for vertical, shift for horizontal <br>
+Select: right click <br>
+Multi-select: right click + drag <br>
+Move: while selected and hovering, right click + drag <br>
 </p>
 
 <h3>TODO: </h3>
 <ul>
 	<li>Undo / redo</li>
 	<li>Export / import</li>
-	<li>Path editing</li>
-	<li>Text element support</li>
+	<li>Path editing with custom shapes</li>
+	<li>Text element sizing</li>
+	<li>Element resizing/scaling, rotating, shearing</li>
 	<li>Auto snapping</li>
 	<li>Ellipses / better circle tools (eg. drawing from the edge)</li>
 

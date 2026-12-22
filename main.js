@@ -241,7 +241,7 @@ svg.addEventListener("pointerdown", (event) => {
 	}
 
 	if (event.button !== 0 ||
-		!["rect", "circle", "line"].includes(activeTool)) return;
+		!["rect", "circle", "line", "text"].includes(activeTool)) return;
 
 	event.preventDefault();
 	svg.setPointerCapture(event.pointerId);
@@ -255,28 +255,51 @@ svg.addEventListener("pointerdown", (event) => {
 	};
 
 	switch (activeTool) {
-		case "rect":
+		case "rect": {
 			drawingElement = document.createElementNS(SVG_NS, "rect");
 			drawingElement.setAttribute("x", drawStart.x);
 			drawingElement.setAttribute("y", drawStart.y);
 			drawingElement.setAttribute("width", "0");
 			drawingElement.setAttribute("height", "0");
 			break;
-
-		case "circle":
+		}
+		case "circle": {
 			drawingElement = document.createElementNS(SVG_NS, "circle");
 			drawingElement.setAttribute("cx", drawStart.x);
 			drawingElement.setAttribute("cy", drawStart.y);
 			drawingElement.setAttribute("r", "0");
 			break;
-
-		case "line":
+		}
+		case "line": {
 			drawingElement = document.createElementNS(SVG_NS, "line");
 			drawingElement.setAttribute("x1", drawStart.x);
 			drawingElement.setAttribute("y1", drawStart.y);
 			drawingElement.setAttribute("x2", drawStart.x);
 			drawingElement.setAttribute("y2", drawStart.y);
 			break;
+		}
+		case "text": {
+			event.preventDefault();
+
+			const point = screenToSvg(event.clientX, event.clientY);
+			const value = window.prompt("Enter text:");
+
+			if (value === null || value.trim() === "") return;
+
+			const textElement = document.createElementNS(SVG_NS, "text");
+			textElement.setAttribute("x", point.x);
+			textElement.setAttribute("y", point.y);
+			textElement.setAttribute("fill", fillInput.value);
+			textElement.setAttribute("stroke", strokeInput.value);
+			textElement.setAttribute("stroke-width", strokeWidthInput.value);
+			textElement.setAttribute("font-size", "24");
+			textElement.textContent = value;
+
+			svg.appendChild(textElement);
+			setSelected(textElement);
+			commitHistory();
+			break;
+		}
 	}
 
 	for (const [name, value] of Object.entries(style)) {
