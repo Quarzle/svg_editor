@@ -1,7 +1,7 @@
 *!note: this project is unfinished and some features may not work!*
 <h1>SVG Editor</h1>
 
-<p>This is a lightweight browser based SVG editor</p>
+<p>This is a lightweight browser based SVG editor the webpage can be found [here](https://quarzle.github.io/svg_editor/)</p>
 
 <h2>Controls:</h2>
 <p>
