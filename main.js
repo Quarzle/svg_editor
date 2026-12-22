@@ -1,138 +1,13 @@
-const svg = document.getElementById("canvas");
-
-let panStart = null;
-
-[...document.querySelectorAll(".no_menu")].forEach( el => {
-	el.addEventListener('contextmenu', e => e.preventDefault());
-});
-
-function getViewBox() {
-	const values = svg
-		.getAttribute("viewBox")
-		.trim()
-		.split(/[ ,]+/)
-		.map(Number);
-
-	return {
-		x: values[0],
-		y: values[1],
-		width: values[2],
-		height: values[3]
-	};
-}
-
-function setViewBox({ x, y, width, height }) {
-  	svg.setAttribute("viewBox", `${x} ${y} ${width} ${height}`);
-}
-
-function screenToSvg(x, y) {
-	const point = svg.createSVGPoint();
-	point.x = x;
-	point.y = y;
-	return point.matrixTransform(svg.getScreenCTM().inverse());
-}
-
-function wheelPixels(event) {
-	const lineSize = 16;
-	const pageSize = svg.clientHeight;
-
-	if (event.deltaMode === WheelEvent.DOM_DELTA_LINE) {
-		return { x: event.deltaX * lineSize, y: event.deltaY * lineSize };
-	}
-	if (event.deltaMode === WheelEvent.DOM_DELTA_PAGE) {
-		return { x: event.deltaX * pageSize, y: event.deltaY * pageSize };
-	}
-	return { x: event.deltaX, y: event.deltaY };
-}
-
-svg.addEventListener("wheel", (event) => {
-	event.preventDefault();
-
-	const box = getViewBox();
-	const rect = svg.getBoundingClientRect();
-	const delta = wheelPixels(event);
-
-	let moving = false;
-
-	// Ctrl + wheel: pan vertically
-	if (event.ctrlKey) {
-		const dy = delta.y * box.height / rect.height
-		setViewBox({ ...box, y: box.y + dy });
-		moving = true;
-	}
-
-	// Shift + wheel: pan horizontally.
-	if (event.shiftKey) {
-		const wheelAmount = delta.x || delta.y;
-		const dx = wheelAmount * box.width / rect.width;
-		setViewBox({ ...box, x: box.x + dx });
-		moving = true;
-	}
-
-	if (moving) return;
-	// otherwise: zoom
-	const pointer = screenToSvg(event.clientX, event.clientY);
-	const factor = Math.exp(delta.y * 0.001);
-	const width = clamp(box.width * factor, 80, 4000);
-	const height = clamp(box.height * factor, 60, 3000);
-	const scale = width / box.width;
-
-	setViewBox({
-		x: pointer.x - (pointer.x - box.x) * scale,
-		y: pointer.y - (pointer.y - box.y) * scale,
-		width,
-		height
-	});
-}, { passive: false });
-
-
-svg.addEventListener("pointerdown", (event) => {
-	if (event.button !== 1) return; // only accept middle mouse
-
-	event.preventDefault();
-	svg.setPointerCapture(event.pointerId);
-	svg.classList.add("panning");
-	panStart = {
-		pointerId: event.pointerId,
-		clientX: event.clientX,
-		clientY: event.clientY,
-		viewBox: getViewBox()
-	};
-});
-
-svg.addEventListener("pointermove", (event) => {
-	if (!panStart || event.pointerId !== panStart.pointerId) return;
-	const rect = svg.getBoundingClientRect();
-	const { viewBox } = panStart;
-
-	const dx = (event.clientX - panStart.clientX) * viewBox.width / rect.width;
-	const dy= (event.clientY - panStart.clientY) * viewBox.height / rect.height;
-
-	setViewBox({
-		...viewBox,
-		x: viewBox.x - dx,
-		y: viewBox.y - dy
-	});
-});
-
-function endPan(event) {
-	svg.classList.remove("panning");
-	if (panStart && event.pointerId === panStart.pointerId) {
-		panStart = null;
-	}
-}
-
-svg.addEventListener("pointerup", endPan);
-svg.addEventListener("pointercancel", endPan);
-
-
-
 let activeTool = "rect";
 let selectedElements = new Set();
 let drawingElement = null;
 let drawStart = null;
 let drawingPointerId = null;
 let selectionDrag = null;
+
+const undoButton = document.getElementById("undoButton");
+const redoButton = document.getElementById("redoButton");
+const newButton = document.getElementById("newButton");
 
 const toolButtons = document.querySelectorAll("[data-tool]");
 const fillInput = document.getElementById("fillInput");
@@ -156,6 +31,105 @@ selectionBox.setAttribute("stroke-dasharray", "4 3");
 selectionBox.setAttribute("pointer-events", "none");
 selectionBox.style.display = "none";
 svg.appendChild(selectionBox);
+
+
+function captureHistoryState() {
+	const layers = getLayers();
+
+	// Exclude selection styling from the saved document.
+	const markup = layers.map((element) => {
+		const clone = element.cloneNode(true);
+		clone.removeAttribute("data-selected");
+		return clone.outerHTML;
+	}).join("");
+
+	return {
+		markup,
+		selectedIndices: layers
+			.map((element, index) =>
+				selectedElements.has(element) ? index : -1
+			)
+			.filter((index) => index !== -1)
+	};
+}
+
+let history = [captureHistoryState()];
+let historyIndex = 0;
+let historyTimer = null;
+
+function updateHistoryButtons() {
+	undoButton.disabled = historyIndex === 0;
+	redoButton.disabled = historyIndex === history.length - 1;
+}
+
+function commitHistory() {
+	clearTimeout(historyTimer);
+	historyTimer = null;
+
+	const nextState = captureHistoryState();
+	const currentState = history[historyIndex];
+
+	// If only the selection changed, update the current snapshot without
+	// adding an undo step.
+	if (nextState.markup === currentState.markup) {
+		history[historyIndex] = nextState;
+		updateHistoryButtons();
+		return;
+	}
+
+	history = history.slice(0, historyIndex + 1);
+	history.push(nextState);
+	historyIndex++;
+	updateHistoryButtons();
+}
+
+// Debounce frequent input events, such as dragging a color control.
+function scheduleHistoryCommit() {
+	clearTimeout(historyTimer);
+	historyTimer = setTimeout(commitHistory, 300);
+}
+
+function restoreHistoryState(state) {
+	// Remove the current drawing but keep the temporary selection box.
+	getLayers().forEach((element) => element.remove());
+
+	const parsedSvg = document.createElementNS(SVG_NS, "svg");
+	parsedSvg.innerHTML = state.markup;
+
+	[...parsedSvg.children].forEach((element) => {
+		svg.appendChild(document.importNode(element, true));
+	});
+
+	const layers = getLayers();
+	updateSelection(
+		state.selectedIndices
+			.map((index) => layers[index])
+			.filter(Boolean)
+	);
+
+	updateHistoryButtons();
+}
+
+function undo() {
+	// Include any pending styling change before moving back in history.
+	if (historyTimer !== null) commitHistory();
+	if (historyIndex === 0) return;
+
+	historyIndex--;
+	restoreHistoryState(history[historyIndex]);
+}
+
+function redo() {
+	if (historyTimer !== null) commitHistory();
+	if (historyIndex >= history.length - 1) return;
+
+	historyIndex++;
+	restoreHistoryState(history[historyIndex]);
+}
+
+undoButton.addEventListener("click", undo);
+redoButton.addEventListener("click", redo);
+updateHistoryButtons();
 
 function updateSelection(elements) {
 	selectedElements.forEach((element) => {
@@ -394,7 +368,10 @@ function finishRightDrag(event) {
 	const drag = selectionDrag;
 	selectionDrag = null;
 
-	if (drag.mode === "move") return;
+	if (drag.mode === "move") {
+		if (drag.moved) commitHistory();
+		return;
+	}
 
 	selectionBox.style.display = "none";
 
@@ -442,6 +419,7 @@ function finishDrawing(event) {
 	}
 
 	setSelected(finishedElement);
+	commitHistory();
 }
 
 
@@ -469,6 +447,7 @@ fillInput.addEventListener("input", () => {
 	selectedElements.forEach((element) => {
 		if (element.tagName.toLowerCase() !== "line") {
 			element.setAttribute("fill", fillInput.value);
+			scheduleHistoryCommit();
 		}
 	});
 });
@@ -477,6 +456,7 @@ fillInput.addEventListener("input", () => {
 strokeInput.addEventListener("input", () => {
 	selectedElements.forEach((element) => {
 		element.setAttribute("stroke", strokeInput.value);
+		scheduleHistoryCommit();
 	});
 });
 
@@ -484,6 +464,7 @@ strokeInput.addEventListener("input", () => {
 strokeWidthInput.addEventListener("input", () => {
 	selectedElements.forEach((element) => {
 		element.setAttribute("stroke-width", strokeWidthInput.value);
+		scheduleHistoryCommit();
 	});
 });
 
@@ -491,13 +472,39 @@ strokeWidthInput.addEventListener("input", () => {
 deleteButton.addEventListener("click", () => {
 	selectedElements.forEach((element) => element.remove());
 	updateSelection([]);
+	scheduleHistoryCommit();
 });
 
 document.addEventListener("keydown", (event) => {
+	const modifier = event.ctrlKey || event.metaKey;
+
+	if (modifier && event.key.toLowerCase() === "z") {
+		event.preventDefault();
+		if (event.shiftKey) redo();
+		else undo();
+		return;
+	}
+
+	if (modifier && event.key.toLowerCase() === "y") {
+		event.preventDefault();
+		redo();
+		return;
+	}
+
 	if (event.key === "Backspace" || event.key === "Delete") {
+		if (selectedElements.size === 0) return;
+
 		selectedElements.forEach((element) => element.remove());
 		updateSelection([]);
+		commitHistory();
 	}
+});
+
+// TODO: Change this to a dialogue where import settings can be changed
+newButton.addEventListener("click", () => {
+	getLayers().forEach((element) => element.remove());
+	updateSelection([]);
+	commitHistory();
 });
 
 
