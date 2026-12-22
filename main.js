@@ -233,20 +233,36 @@ svg.addEventListener("pointerdown", (event) => {
 		event.preventDefault();
 
 		const shapeAtStart = getShapeFromTarget(event.target);
+		const point = screenToSvg(event.clientX, event.clientY);
+		const movingSelection =
+			shapeAtStart && selectedElements.has(shapeAtStart);
+
 		svg.setPointerCapture(event.pointerId);
 
-		const point = screenToSvg(event.clientX, event.clientY);
 		selectionDrag = {
 			pointerId: event.pointerId,
 			start: point,
 			shapeAtStart,
-			moved: false
+			addToSelection: event.shiftKey,
+			moved: false,
+			mode: movingSelection ? "move" : "marquee",
+			originalTransforms: movingSelection
+				? new Map(
+					[...selectedElements].map((element) => [
+						element,
+						element.getAttribute("transform") || ""
+					])
+				)
+				: null
 		};
-		selectionBox.setAttribute("x", point.x);
-		selectionBox.setAttribute("y", point.y);
-		selectionBox.setAttribute("width", "0");
-		selectionBox.setAttribute("height", "0");
-		selectionBox.style.display = "none";
+
+		if (!movingSelection) {
+			selectionBox.setAttribute("x", point.x);
+			selectionBox.setAttribute("y", point.y);
+			selectionBox.setAttribute("width", "0");
+			selectionBox.setAttribute("height", "0");
+			selectionBox.style.display = "none";
+		}
 		return;
 	}
 
@@ -272,12 +288,14 @@ svg.addEventListener("pointerdown", (event) => {
 			drawingElement.setAttribute("width", "0");
 			drawingElement.setAttribute("height", "0");
 			break;
+
 		case "circle":
 			drawingElement = document.createElementNS(SVG_NS, "circle");
 			drawingElement.setAttribute("cx", drawStart.x);
 			drawingElement.setAttribute("cy", drawStart.y);
 			drawingElement.setAttribute("r", "0");
 			break;
+
 		case "line":
 			drawingElement = document.createElementNS(SVG_NS, "line");
 			drawingElement.setAttribute("x1", drawStart.x);
@@ -292,7 +310,7 @@ svg.addEventListener("pointerdown", (event) => {
 	}
 
 	svg.appendChild(drawingElement);
-	// Do not select/mark the shape until pointerup so that css doesn't highlight it
+	// The shape is selected only after drawing finishes to avoid css glow
 });
 
 
@@ -300,6 +318,29 @@ svg.addEventListener("pointermove", (event) => {
 	if (selectionDrag?.pointerId === event.pointerId) {
 		const point = screenToSvg(event.clientX, event.clientY);
 		const { start } = selectionDrag;
+
+		if (selectionDrag.mode === "move") {
+			const dx = point.x - start.x;
+			const dy = point.y - start.y;
+
+			if (dx !== 0 || dy !== 0) {
+				selectionDrag.moved = true;
+				const translation = `translate(${dx} ${dy})`;
+
+				for (const [element, originalTransform]
+					of selectionDrag.originalTransforms) {
+					element.setAttribute(
+						"transform",
+						originalTransform
+							? `${translation} ${originalTransform}`
+							: translation
+					);
+				}
+			}
+			return;
+		}
+
+		// Marquee selection
 		const dx = point.x - start.x;
 		const dy = point.y - start.y;
 
@@ -322,15 +363,23 @@ svg.addEventListener("pointermove", (event) => {
 		case "rect":
 			drawingElement.setAttribute("x", Math.min(drawStart.x, point.x));
 			drawingElement.setAttribute("y", Math.min(drawStart.y, point.y));
-			drawingElement.setAttribute("width", Math.abs(point.x - drawStart.x));
-			drawingElement.setAttribute("height", Math.abs(point.y - drawStart.y));
+			drawingElement.setAttribute(
+				"width",
+				Math.abs(point.x - drawStart.x)
+			);
+			drawingElement.setAttribute(
+				"height",
+				Math.abs(point.y - drawStart.y)
+			);
 			break;
+
 		case "circle":
 			drawingElement.setAttribute(
 				"r",
 				Math.hypot(point.x - drawStart.x, point.y - drawStart.y)
 			);
 			break;
+
 		case "line":
 			drawingElement.setAttribute("x2", point.x);
 			drawingElement.setAttribute("y2", point.y);
@@ -344,22 +393,38 @@ function finishRightDrag(event) {
 
 	const drag = selectionDrag;
 	selectionDrag = null;
+
+	if (drag.mode === "move") return;
+
 	selectionBox.style.display = "none";
 
 	if (!drag.moved) {
-		setSelected(drag.shapeAtStart);
+		if (drag.addToSelection) {
+			if (drag.shapeAtStart) {
+				updateSelection([...selectedElements, drag.shapeAtStart]);
+			}
+		} else {
+			setSelected(drag.shapeAtStart);
+		}
 		return;
 	}
 
 	const area = getRectGeometry(selectionBox);
 	const hits = [...svg.querySelectorAll(SHAPE_SELECTOR)].filter((shape) => {
 		if (shape === selectionBox) return false;
+
 		const box = shape.getBBox();
-		return box.x <= area.right && box.x + box.width >= area.left &&
-			box.y <= area.bottom && box.y + box.height >= area.top;
+		return box.x <= area.right &&
+			box.x + box.width >= area.left &&
+			box.y <= area.bottom &&
+			box.y + box.height >= area.top;
 	});
 
-	updateSelection(hits);
+	updateSelection(
+		drag.addToSelection
+			? [...selectedElements, ...hits]
+			: hits
+	);
 }
 
 
