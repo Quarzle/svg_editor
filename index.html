@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>SVG editor</title>
+	<link rel="stylesheet" href="style.css">
+	<script src="main.js" defer></script>
+</head>
+<body>
+	<header class="top">
+		<h1>SVG Editor</h1>
+		<nav aria-label="Document actions">
+			<button id="newButton" type="button">New</button>
+			<button id="exportButton" type="button">Export</button>
+			<button id="undoButton" type="button">Undo</button>
+			<button id="redoButton" type="button">Redo</button>
+		</nav>
+	</header>
+	<main class="editor" id="editor">
+		<aside class="tool_panel">
+			<button type="button" data-tool="select" aria-pressed="true">Select</button>
+			<button type="button" data-tool="rectangle" aria-pressed="false">Rectangle</button>
+      		<button type="button" data-tool="circle" aria-pressed="false">Circle</button>
+			<button type="button" data-tool="line" aria-pressed="false">Line</button>
+			<button type="button" data-tool="text" aria-pressed="false">Text</button>
+		</aside>
+		
+		<div class="resize_handle" aria-hidden="true"></div>
+
+		<section class="canvas_area" aria-label="Drawing canvas">
+			<div class="canvas_holder">
+				<svg
+					id="canvas"
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 800 600"
+					role="img"
+					aria-label="SVG drawing"
+				>
+				<!-- Other shapes to be added here in js -->
+				</svg>
+			</div>
+		</section>
+
+		<div class="resize_handle" aria-hidden="true"></div>
+
+		<aside class="properties_panel" aria-label="Selected object properties">
+			<h2>Properties</h2>
+
+			<label>
+				Fill
+				<input id="fillInput" type="color" value="#0000ff">
+			</label>
+
+			<label>
+				Stroke
+				<input id="strokeInput" type="color" value="#0a0a0a">
+			</label>
+
+			<label>
+				Stroke width
+				<input id="strokeWidthInput" type="number" min="0" max="50" value="2">
+			</label>
+
+			<button id="deleteButton" type="button" disabled>Delete selected</button>
+		</aside>
+	</main>
+</body>
+</html>
