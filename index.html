@@ -20,8 +20,8 @@
 	</header>
 	<main class="editor" id="editor">
 		<aside class="tool_panel">
-			<button type="button" data-tool="select" aria-pressed="true">Select</button>
-			<button type="button" data-tool="rectangle" aria-pressed="false">Rectangle</button>
+			<!-- <button type="button" data-tool="select" aria-pressed="true">Select</button> -->
+			<button type="button" data-tool="rect" aria-pressed="false">Rectangle</button>
       		<button type="button" data-tool="circle" aria-pressed="false">Circle</button>
 			<button type="button" data-tool="line" aria-pressed="false">Line</button>
 			<button type="button" data-tool="text" aria-pressed="false">Text</button>
@@ -29,7 +29,7 @@
 		
 		<div class="resize_handle" aria-hidden="true"></div>
 
-		<section class="canvas_area" aria-label="Drawing canvas">
+		<section class="canvas_area no_menu" aria-label="Drawing canvas">
 			<!-- <div class="canvas_holder"> -->
 				<svg
 					id="canvas"
@@ -38,7 +38,7 @@
 					role="img"
 					aria-label="SVG drawing"
 				>
-				<rect x="100" y="100" width="200" height="150" fill="royalblue" />
+				<rect x="100" y="100" width="200" height="150" fill="#FF0aF8" />
 				<!-- Other shapes to be added here in js -->
 				</svg>
 			<!-- </div> -->
@@ -65,6 +65,12 @@
 			</label>
 
 			<button id="deleteButton" type="button" disabled>Delete selected</button>
+			<div class="layer_buttons">
+				<button id="up1Button" type="button" disabled>Up 1</button>
+				<button id="down1Button" type="button" disabled>Down 1</button>
+				<button id="toTopButton" type="button" disabled>To top</button>
+				<button id="toBottomButton" type="button" disabled>To bottom</button>
+			</div>
 		</aside>
 	</main>
 </body>

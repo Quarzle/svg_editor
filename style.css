@@ -77,7 +77,7 @@ button:disabled {
 }
 
 .editor {
-	--tools-width: 72px;
+	--tools-width: 125px;
 	--properties-width: 240px;
 	
 	flex: 1;
@@ -141,6 +141,10 @@ button:disabled {
 
 #canvas:active.panning {
 	cursor: grabbing;
+}
+
+#canvas [data-selected="true"] {
+	filter: drop-shadow(0 0 3px var(--colour_4));
 }
 
 .properties_panel {
