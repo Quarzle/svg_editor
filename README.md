@@ -17,7 +17,7 @@ Move: while selected and hovering, right click + drag <br>
 <h3>TODO: </h3>
 <ul>
 	<li>Undo / redo</li>
-	<li>Export / import</li>
+	<li>proper Export / import</li>
 	<li>Path editing with custom shapes</li>
 	<li>Text element sizing</li>
 	<li>Element resizing/scaling, rotating, shearing</li>

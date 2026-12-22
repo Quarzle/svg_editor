@@ -170,8 +170,10 @@ function getRectGeometry(rect) {
 	const y1 = Number(rect.getAttribute("y")) || 0;
 	const x2 = x1 + (Number(rect.getAttribute("width")) || 0);
 	const y2 = y1 + (Number(rect.getAttribute("height")) || 0);
-	return { left: Math.min(x1, x2), top: Math.min(y1, y2),
-		right: Math.max(x1, x2), bottom: Math.max(y1, y2) };
+	return {
+		left: Math.min(x1, x2), top: Math.min(y1, y2),
+		right: Math.max(x1, x2), bottom: Math.max(y1, y2)
+	};
 }
 
 function hasNonzeroSize(element) {
@@ -553,9 +555,9 @@ function updateLayerButtons() {
 	}
 
 	const indices = layers
-			.map((layer, index) => selected.has(layer) ? index : -1)
-			.filter((index) => index !== -1);
-	
+		.map((layer, index) => selected.has(layer) ? index : -1)
+		.filter((index) => index !== -1);
+
 	up1Button.disabled = indices[indices.length - 1] === layers.length - 1;
 	down1Button.disabled = indices[0] === 0;
 	toTopButton.disabled = up1Button.disabled;
@@ -628,3 +630,40 @@ up1Button.addEventListener("click", moveSelectionUpOne);
 down1Button.addEventListener("click", moveSelectionDownOne);
 toTopButton.addEventListener("click", moveSelectionToTop);
 toBottomButton.addEventListener("click", moveSelectionToBottom);
+
+
+
+
+//TEMPORARY EXPORT:
+const exportButton = document.getElementById("exportButton");
+
+exportButton.addEventListener("click", () => {
+	const exportedSvg = svg.cloneNode(true);
+
+	exportedSvg.querySelectorAll(".selection_box").forEach((element) => {
+		element.remove();
+	});
+	exportedSvg.querySelectorAll("[data-selected]").forEach((element) => {
+		element.removeAttribute("data-selected");
+	});
+
+	exportedSvg.setAttribute("xmlns", SVG_NS);
+
+	const svgText = new XMLSerializer().serializeToString(exportedSvg);
+	const file = new Blob(
+		[`<?xml version="1.0" encoding="UTF-8"?>\n`, svgText],
+		{ type: "image/svg+xml;charset=utf-8" }
+	);
+	const url = URL.createObjectURL(file);
+
+	const link = document.createElement("a");
+	link.href = url;
+	link.download = "drawing.svg";
+	document.body.appendChild(link);
+	link.click();
+	link.remove();
+
+	setTimeout(() => {
+		URL.revokeObjectURL(url)
+	}, 2500);
+});
